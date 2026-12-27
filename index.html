@@ -40,6 +40,10 @@ li button{flex:none;padding:5px 9px;font-size:.82rem}
 <div id="report"></div>
 <main>
   <h1>मेरी कैश बुक</h1>
+  <section class="card"><h2>🔒 ऐप लॉक</h2>
+    <div class="seg"><button type="button" id="pinbtn">PIN लॉक लगाएँ</button><button type="button" id="fpbtn">👆 फिंगरप्रिंट लॉक लगाएँ</button></div>
+    <div class="small" id="fpmsg" role="status"></div>
+  </section>
   <section class="card">
     <h2>कुल बैलेंस</h2><div class="total num" id="total">…</div>
     <div class="two" style="grid-template-columns:1fr 1fr;margin:8px 0"><div><h2>कुल आय</h2><b class="num in" id="allin">…</b></div><div><h2>कुल खर्च</h2><b class="num out" id="allout">…</b></div></div>
@@ -75,9 +79,7 @@ li button{flex:none;padding:5px 9px;font-size:.82rem}
     <input type="file" id="file" accept=".json,application/json" hidden>
     <div class="small" id="bmsg" role="status"></div>
   </section>
-  <button type="button" id="pinbtn">PIN लॉक</button>
-  <button type="button" id="fpbtn" hidden></button>
-  <div class="small" id="fpmsg" role="status"></div>
+  
   
 </main>
 <script>
@@ -268,10 +270,12 @@ $("file").onchange=async e=>{
   const show=(s,title)=>{step=s;sure=false;q("ltitle").textContent=title;q("pin").value="";q("lmsg").textContent="";q("lback").hidden=s==="open";q("forgot").hidden=s==="new"||s==="again";q("finger").hidden=!(s==="open"&&localStorage.getItem(F));q("lock").hidden=false;main.hidden=true;q("pin").focus()};
   const hide=()=>{q("lock").hidden=true;main.hidden=false};
   let can=false;
-  const label=()=>{const on=localStorage.getItem(K);q("pinbtn").textContent=on?"PIN लॉक हटाएँ":"PIN लॉक लगाएँ";q("fpbtn").hidden=!(on&&can);q("fpbtn").textContent=localStorage.getItem(F)?"फिंगरप्रिंट लॉक हटाएँ":"👆 फिंगरप्रिंट लॉक लगाएँ"};
+  const label=()=>{const on=localStorage.getItem(K);q("pinbtn").textContent=on?"PIN लॉक हटाएँ":"PIN लॉक लगाएँ";q("fpbtn").textContent=localStorage.getItem(F)?"फिंगरप्रिंट लॉक हटाएँ":"👆 फिंगरप्रिंट लॉक लगाएँ"};
   window.PublicKeyCredential?.isUserVerifyingPlatformAuthenticatorAvailable().then(v=>{can=v;label()});
   q("fpbtn").onclick=async()=>{
     q("fpmsg").textContent="";
+    if(!localStorage.getItem(K))return q("fpmsg").textContent="पहले PIN लॉक लगाएँ, फिर यह बटन दबाएँ।";
+    if(!can)return q("fpmsg").textContent="इस फ़ोन या ब्राउज़र में फिंगरप्रिंट नहीं मिल रहा।";
     if(localStorage.getItem(F)){localStorage.removeItem(F);return label()}
     try{
       const c=await navigator.credentials.create({publicKey:{challenge:rand(),rp:{name:"मेरी कैश बुक"},user:{id:rand(),name:"cashbook",displayName:"मेरी कैश बुक"},pubKeyCredParams:[{type:"public-key",alg:-7},{type:"public-key",alg:-257}],authenticatorSelection:{authenticatorAttachment:"platform",userVerification:"required"},timeout:60000}});
