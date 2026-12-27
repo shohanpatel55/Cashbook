@@ -1,0 +1,263 @@
+<!doctype html>
+<html lang="hi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#ffffff">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<style>body{margin:0}[hidden]{display:none!important}</style>
+<title>मेरी कैश बुक</title>
+<style>
+/* layout: one phone column — total on top, cash | UPI split, entry form, ledger by day */
+:root{color-scheme:light;--bg:#fff;--card:#fff;--fg:#15231e;--mute:#5d6e67;--line:#d5ded9;--accent:#14594a;--on:#fff;--in:#17733d;--out:#b3362c}
+body{background:var(--bg);color:var(--fg);font:16px/1.45 system-ui,"Noto Sans Devanagari",sans-serif}
+main{max-width:520px;margin:auto;padding-block:16px 32px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:14px}
+h1{font-size:1.1rem;margin:0}h2{font-size:.9rem;margin:0;color:var(--mute)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px}
+.num{font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.total{font-size:2.3rem;font-weight:700;color:var(--accent)}
+.two{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px}.two>*{min-width:0}
+.two b{font-size:1.05rem;display:block}.two .card{padding:10px}select{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px;min-width:0;flex:1}
+.small{font-size:.82rem;color:var(--mute)}.in{color:var(--in)}.out{color:var(--out)}
+.seg{display:flex;gap:6px}
+button,input{font:inherit;color:inherit;border:1px solid var(--line);border-radius:8px;background:var(--card);padding:10px;min-width:0}
+button{cursor:pointer;flex:1}
+button[aria-pressed="true"],.primary{background:var(--accent);color:var(--on);border-color:var(--accent);font-weight:600}
+button:disabled{opacity:.5}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+form{display:flex;flex-direction:column;gap:8px}input{width:100%;box-sizing:border-box}
+ul{list-style:none;margin:0;padding:0}
+li{display:flex;gap:8px;align-items:center;border-top:1px solid var(--line);padding:9px 0}
+li .t{flex:1;min-width:0;overflow-wrap:anywhere}
+li button{flex:none;padding:5px 9px;font-size:.82rem}
+.day{display:flex;justify-content:space-between;gap:8px;margin:14px 0 4px;font-weight:600;font-size:.9rem}
+</style>
+<style>#lock{position:fixed;inset:0;z-index:20;background:#fff;display:flex;flex-direction:column;justify-content:center;gap:10px;padding:24px;text-align:center}#lock button{flex:none}#lock input{text-align:center}</style>
+</head>
+<body>
+<main>
+  <h1>मेरी कैश बुक</h1>
+  <section class="card">
+    <h2>कुल बैलेंस</h2><div class="total num" id="total">…</div>
+    <div class="small num">आज: <span class="in" id="tin">+₹0</span> · <span class="out" id="tout">−₹0</span></div>
+  </section>
+  <section class="two">
+    <div class="card"><h2>💵 कैश</h2><b class="num" id="cash">…</b><div class="small num" id="cashs"></div></div>
+    <div class="card"><h2>📱 UPI</h2><b class="num" id="upi">…</b><div class="small num" id="upis"></div></div>
+    <div class="card"><h2>🏦 बैंक</h2><b class="num" id="bank">…</b><div class="small num" id="banks"></div></div>
+  </section>
+  <form class="card" id="form">
+    <h2 id="ftitle">नई एंट्री</h2>
+    <div class="seg" id="type"><button type="button" data-v="in">पैसे आए</button><button type="button" data-v="out">पैसे गए</button><button type="button" data-v="move">ट्रांसफर</button></div>
+    <div class="seg" id="mode"></div>
+    <div class="seg" id="movebox" hidden><select id="from" aria-label="कहाँ से"></select><select id="to" aria-label="कहाँ"></select></div>
+    <input id="amt" inputmode="decimal" placeholder="रकम (₹)" autocomplete="off" aria-label="रकम">
+    <input id="note" placeholder="विवरण (जैसे: दूध, तनख्वाह)" maxlength="100" aria-label="विवरण">
+    <input id="date" type="date" aria-label="तारीख">
+    <div class="seg"><button class="primary" id="save" disabled>सेव करें</button><button type="button" id="cancel" hidden>रद्द करें</button></div>
+    <div class="small" id="msg" role="status">लोड हो रहा है…</div>
+  </form>
+  <section class="card">
+    <div class="seg" id="filter"><button data-v="all">सब</button><button data-v="cash">कैश बुक</button><button data-v="upi">UPI बुक</button><button data-v="bank">बैंक बुक</button></div>
+    <div id="list"></div>
+  </section>
+  <section class="card"><h2>बैकअप</h2>
+    <div class="seg"><button type="button" id="backup" disabled>बैकअप डाउनलोड</button><button type="button" id="restore" disabled>बैकअप वापस लाएँ</button></div>
+    <input type="file" id="file" accept=".json,application/json" hidden>
+    <div class="small" id="bmsg" role="status"></div>
+  </section>
+  <button type="button" id="pinbtn">PIN लॉक</button>
+  <button type="button" id="fpbtn" hidden></button>
+  <div class="small" id="fpmsg" role="status"></div>
+  <button id="csv" hidden>Excel के लिए डाउनलोड (CSV)</button>
+</main>
+<script>
+const $=i=>document.getElementById(i);
+let rows=[],col=null,editing=null,type="out",mode="cash",filter="all",armed=null,ready=false,busy=false;
+const rs=p=>(p<0?"−":"")+"₹"+(Math.abs(p)/100).toLocaleString("en-IN",{maximumFractionDigits:2});
+const today=()=>{const d=new Date();return new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10)};
+const nm={cash:"कैश",upi:"UPI",bank:"बैंक"};
+const ACC=["cash","upi","bank"];
+const dest=r=>r.to||(r.mode==="cash"?"upi":"cash");
+let to="bank",dl=null;
+function effect(r,m){ // paise change of entry r in account m
+  if(r.type==="move") return r.mode===m?-r.amt:dest(r)===m?r.amt:0;
+  return r.mode===m?(r.type==="in"?r.amt:-r.amt):0;
+}
+function press(id,v){for(const b of $(id).children)b.setAttribute("aria-pressed",b.dataset.v===v)}
+function controls(){
+  press("type",type);
+  const move=type==="move";$("mode").hidden=move;$("movebox").hidden=!move;
+  if(mode===to)to=ACC.find(a=>a!==mode);
+  $("mode").replaceChildren(...[["cash","💵 कैश"],["upi","📱 UPI"],["bank","🏦 बैंक"]].map(([v,t])=>{const b=el("button",t);b.type="button";b.dataset.v=v;b.onclick=()=>{mode=v;controls()};return b}));
+  for(const [id,val,pre] of [["from",mode,"से: "],["to",to,"में: "]]){$(id).replaceChildren(...ACC.map(a=>new Option(pre+nm[a],a)));$(id).value=val}
+  press("mode",mode);press("filter",filter);
+  $("ftitle").textContent=editing?"एंट्री बदलें":"नई एंट्री";$("cancel").hidden=!editing;
+}
+function el(t,x,c){const e=document.createElement(t);if(x!=null)e.textContent=x;if(c)e.className=c;return e}
+function render(){
+  if(!ready)return;
+  const t=today();let c=0,u=0,k=0,ti=0,tout=0;const s={cash:[0,0],upi:[0,0],bank:[0,0]};
+  for(const r of rows){
+    c+=effect(r,"cash");u+=effect(r,"upi");k+=effect(r,"bank");
+    if(r.type!=="move"){s[r.mode][r.type==="in"?0:1]+=r.amt;if(r.date===t){r.type==="in"?ti+=r.amt:tout+=r.amt}}
+  }
+  $("total").textContent=rs(c+u+k);$("bank").textContent=rs(k);$("banks").textContent="आए "+rs(s.bank[0])+" · गए "+rs(s.bank[1]);$("cash").textContent=rs(c);$("upi").textContent=rs(u);
+  $("cashs").textContent="आए "+rs(s.cash[0])+" · गए "+rs(s.cash[1]);
+  $("upis").textContent="आए "+rs(s.upi[0])+" · गए "+rs(s.upi[1]);
+  $("tin").textContent="आए +"+rs(ti);$("tout").textContent="गए −"+rs(tout);
+  const shown=rows.filter(r=>filter==="all"||r.mode===filter||(r.type==="move"&&dest(r)===filter))
+    .sort((a,b)=>b.date.localeCompare(a.date)||b.at-a.at);
+  const box=$("list");box.replaceChildren();
+  if(!shown.length){box.append(el("p","अभी कोई एंट्री नहीं। शुरू करने के लिए अपना मौजूदा कैश और UPI बैलेंस \"पैसे आए\" में लिखें।","small"));return}
+  let day,ul;
+  for(const r of shown){
+    if(r.date!==day){
+      day=r.date;
+      let bal=0;for(const x of rows)if(x.date<=day)bal+=filter==="all"?ACC.reduce((n,a)=>n+effect(x,a),0):effect(x,filter);
+      const h=el("div",null,"day");h.append(el("span",day.split("-").reverse().join("-")),el("span","बाकी "+rs(bal),"num"));
+      ul=el("ul");box.append(h,ul);
+    }
+    const li=el("li"),d=el("div",null,"t");
+    const move=r.type==="move";
+    d.append(el("div",r.note||(move?"ट्रांसफर":r.type==="in"?"पैसे आए":"पैसे गए")),el("div",move?nm[r.mode]+" → "+nm[dest(r)]:nm[r.mode],"small"));
+    const val=move&&filter==="all"?0:(move?effect(r,filter):r.type==="in"?r.amt:-r.amt);
+    const a=el("div",val===0?"⇄ "+rs(r.amt):(val>0?"+":"")+rs(val),"num "+(val>0?"in":val<0?"out":""));
+    const e=el("button","✎");e.setAttribute("aria-label","बदलें");
+    e.onclick=()=>{editing=r;type=r.type;mode=r.mode;if(r.type==="move")to=dest(r);$("amt").value=r.amt/100;$("note").value=r.note;$("date").value=r.date;controls();$("form").scrollIntoView({behavior:"smooth"})};
+    const x=el("button",armed===r.id?"पक्का?":"✕");x.setAttribute("aria-label","हटाएँ");
+    x.onclick=async()=>{
+      if(armed!==r.id){armed=r.id;render();return}
+      armed=null;
+      try{await col.doc(r.id).delete();if(editing&&editing.id===r.id)reset();say("एंट्री हटाई गई")}catch(_){say("हट नहीं पाई, दोबारा कोशिश करें")}
+    };
+    li.append(d,a,e,x);ul.append(li);
+  }
+}
+const say=m=>$("msg").textContent=m;
+function reset(){editing=null;$("amt").value="";$("note").value="";$("date").value=today();controls()}
+$("type").onclick=e=>{const v=e.target.dataset.v;if(v){type=v;controls()}};
+$("filter").onclick=e=>{const v=e.target.dataset.v;if(v){filter=v;armed=null;controls();render()}};
+$("from").onchange=e=>{const old=mode;mode=e.target.value;if(mode===to)to=old;controls()};
+$("to").onchange=e=>{const old=to;to=e.target.value;if(mode===to)mode=old;controls()};
+$("cancel").onclick=()=>{reset();say("")};
+$("form").onsubmit=async e=>{
+  e.preventDefault();
+  if(!col||!ready||busy)return;
+  const amt=Math.round(Number($("amt").value.replace(/,/g,"").trim())*100);
+  if(!(amt>0))return say("सही रकम लिखें, जैसे 250");
+  const id=editing?editing.id:Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+  busy=true;$("save").disabled=true;say("सेव हो रहा है…");
+  try{
+    await col.doc(id).set({type,mode,...(type==="move"&&{to}),amt,note:$("note").value.trim(),date:$("date").value||today(),at:editing?editing.at:Date.now()});
+    reset();say("सेव हो गया ✓");
+  }catch(_){say("सेव नहीं हुआ, दोबारा कोशिश करें")}
+  busy=false;$("save").disabled=false;
+};
+$("date").value=today();controls();
+function localStore(){ // GitHub / phone version: data stays in this browser
+  const K="cashbook-v1";let cb;
+  const read=()=>JSON.parse(localStorage.getItem(K)||"{}");
+  const emit=()=>cb({docs:Object.entries(read()).map(([id,v])=>({id,data:()=>v}))});
+  const change=f=>{const d=read();f(d);localStorage.setItem(K,JSON.stringify(d));emit()};
+  return {doc:id=>({set:async v=>change(d=>d[id]=v),delete:async()=>change(d=>delete d[id])}),onSnapshot:(f,err)=>{cb=f;try{emit()}catch(e){err(e)}}};
+}
+async function download(filename,data,type){
+  if(dl)return dl.save({filename,data});
+  const a=el("a");a.href=URL.createObjectURL(new Blob([data],{type}));a.download=filename;document.body.append(a);a.click();a.remove();
+}
+const valid=r=>r&&/^[a-z0-9]+$/.test(r.id)&&["in","out","move"].includes(r.type)&&ACC.includes(r.mode)&&(!r.to||ACC.includes(r.to))&&Number.isInteger(r.amt)&&r.amt>0&&/^\d{4}-\d\d-\d\d$/.test(r.date)&&typeof r.note==="string"&&Number.isFinite(r.at);
+const bsay=m=>$("bmsg").textContent=m;
+$("backup").onclick=async()=>{try{await download("cashbook-backup-"+today()+".json",JSON.stringify({app:"cashbook",entries:rows}),"application/json");bsay(rows.length+" एंट्री का बैकअप तैयार। डाउनलोड फ़ोल्डर देखें।")}catch(_){bsay("डाउनलोड नहीं हुआ")}};
+$("restore").onclick=()=>$("file").click();
+$("file").onchange=async e=>{
+  const f=e.target.files[0];e.target.value="";if(!f)return;
+  try{
+    const list=JSON.parse(await f.text()).entries;
+    if(!Array.isArray(list)||!list.every(valid))throw 0;
+    for(const {id,...r} of list)await col.doc(id).set(r);
+    bsay(list.length+" एंट्री वापस आ गईं ✓");
+  }catch(_){bsay("यह बैकअप फ़ाइल पूरी तरह वापस नहीं आ पाई")}
+};
+$("csv").onclick=async()=>{
+  const q=v=>'"'+String(v).replace(/^[=+\-@]/,"'$&").replace(/"/g,'""')+'"';
+  const out=[["तारीख","प्रकार","माध्यम","रकम","विवरण"],...[...rows].sort((a,b)=>a.date.localeCompare(b.date)||a.at-b.at).map(r=>[r.date,{in:"आए",out:"गए",move:"ट्रांसफर"}[r.type],r.type==="move"?nm[r.mode]+" → "+nm[dest(r)]:nm[r.mode],r.amt/100,r.note])];
+  try{await download("cash-book.csv","\ufeff"+out.map(l=>l.map(q).join(",")).join("\n"),"text/csv")}catch(_){bsay("डाउनलोड नहीं हुआ")}
+};
+(async()=>{
+  const fail=()=>say("यहाँ सेव नहीं हो सकता। पेज दोबारा खोलें।");
+  try{
+    if(window.claude){
+      const [db,user,d]=await Promise.all([claude.use("db"),claude.use("user"),claude.use("downloads")]);
+      const uid=user&&await user.id();
+      if(!db||!uid)return fail();
+      dl=d;col=db.collection("data/users/"+uid);
+    }else{col=localStore();navigator.storage?.persist?.()}
+    col.onSnapshot(s=>{
+      rows=s.docs.map(d=>({...d.data(),id:d.id}));
+      if(!ready){ready=true;for(const i of ["save","backup","restore"])$(i).disabled=false;$("csv").hidden=!!window.claude&&!dl;if(window.claude&&!dl)$("backup").disabled=true;say("")}
+      render();
+    },()=>say("हिसाब लोड नहीं हुआ, पेज दोबारा खोलें।"));
+  }catch(_){fail()}
+})();
+</script>
+<script>navigator.serviceWorker?.register("sw.js")</script>
+<form id="lock" hidden>
+  <b id="ltitle"></b>
+  <input id="pin" type="password" inputmode="numeric" maxlength="4" autocomplete="off" aria-label="4 अंकों का PIN" placeholder="4 अंकों का PIN">
+  <button class="primary">ठीक है</button>
+  <button type="button" class="primary" id="finger">👆 फिंगरप्रिंट से खोलें</button>
+  <button type="button" id="lback">वापस</button>
+  <button type="button" id="forgot">PIN भूल गए?</button>
+  <div class="small" id="lmsg" role="status"></div>
+</form>
+<script>
+(()=>{
+  const K="cashbook-pin",F="cashbook-finger",rand=()=>crypto.getRandomValues(new Uint8Array(32)),q=i=>document.getElementById(i),main=document.querySelector("main");
+  let step,first,sure=false,left=0;
+  const hash=async s=>[...new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode("cashbook:"+s)))].map(b=>b.toString(16).padStart(2,"0")).join("");
+  const show=(s,title)=>{step=s;sure=false;q("ltitle").textContent=title;q("pin").value="";q("lmsg").textContent="";q("lback").hidden=s==="open";q("forgot").hidden=s==="new"||s==="again";q("finger").hidden=!(s==="open"&&localStorage.getItem(F));q("lock").hidden=false;main.hidden=true;q("pin").focus()};
+  const hide=()=>{q("lock").hidden=true;main.hidden=false};
+  let can=false;
+  const label=()=>{const on=localStorage.getItem(K);q("pinbtn").textContent=on?"PIN लॉक हटाएँ":"PIN लॉक लगाएँ";q("fpbtn").hidden=!(on&&can);q("fpbtn").textContent=localStorage.getItem(F)?"फिंगरप्रिंट लॉक हटाएँ":"👆 फिंगरप्रिंट लॉक लगाएँ"};
+  window.PublicKeyCredential?.isUserVerifyingPlatformAuthenticatorAvailable().then(v=>{can=v;label()});
+  q("fpbtn").onclick=async()=>{
+    q("fpmsg").textContent="";
+    if(localStorage.getItem(F)){localStorage.removeItem(F);return label()}
+    try{
+      const c=await navigator.credentials.create({publicKey:{challenge:rand(),rp:{name:"मेरी कैश बुक"},user:{id:rand(),name:"cashbook",displayName:"मेरी कैश बुक"},pubKeyCredParams:[{type:"public-key",alg:-7},{type:"public-key",alg:-257}],authenticatorSelection:{authenticatorAttachment:"platform",userVerification:"required"},timeout:60000}});
+      localStorage.setItem(F,btoa(String.fromCharCode(...new Uint8Array(c.rawId))));
+      q("fpmsg").textContent="फिंगरप्रिंट लॉक लग गया ✓";label();
+    }catch(_){q("fpmsg").textContent="फिंगरप्रिंट नहीं लग पाया। PIN लॉक चालू है।"}
+  };
+  q("finger").onclick=async()=>{
+    try{
+      const id=Uint8Array.from(atob(localStorage.getItem(F)),c=>c.charCodeAt(0));
+      await navigator.credentials.get({publicKey:{challenge:rand(),allowCredentials:[{type:"public-key",id}],userVerification:"required",timeout:60000}});
+      hide();
+    }catch(_){q("lmsg").textContent="फिंगरप्रिंट से नहीं खुला, PIN डालें"}
+  };
+  q("pinbtn").onclick=()=>localStorage.getItem(K)?show("off","हटाने के लिए PIN डालें"):show("new","नया PIN बनाएँ");
+  q("lback").onclick=hide;
+  q("lock").onsubmit=async e=>{
+    e.preventDefault();const v=q("pin").value;
+    if(!/^\d{4}$/.test(v))return q("lmsg").textContent="4 अंक लिखें";
+    if(step==="new"){first=v;return show("again","PIN दोबारा डालें")}
+    if(step==="again"){if(v!==first){show("new","नया PIN बनाएँ");return q("lmsg").textContent="दोनों PIN अलग थे"}localStorage.setItem(K,await hash(v))}
+    else{if(await hash(v)!==localStorage.getItem(K)){q("pin").value="";return q("lmsg").textContent="गलत PIN"}if(step==="off"){localStorage.removeItem(K);localStorage.removeItem(F)}}
+    hide();label();
+  };
+  q("forgot").onclick=()=>{
+    if(!sure){sure=true;return q("lmsg").textContent="पूरा हिसाब और PIN मिट जाएगा। बाद में बैकअप से वापस ला सकते हैं। पक्का हो तो 'PIN भूल गए?' फिर दबाएँ।"}
+    localStorage.removeItem(K);localStorage.removeItem(F);localStorage.removeItem("cashbook-v1");location.reload();
+  };
+  document.addEventListener("visibilitychange",()=>{
+    if(document.hidden)left=Date.now();
+    else if(localStorage.getItem(K)&&Date.now()-left>30000)show("open","PIN डालें");
+  });
+  label();if(localStorage.getItem(K))show("open","PIN डालें");
+})();
+</script>
+</body>
+</html>
