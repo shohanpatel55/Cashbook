@@ -6,7 +6,8 @@
 <meta name="theme-color" content="#ffffff">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png">
-<style>body{margin:0}[hidden]{display:none!important}</style>
+<style>body{margin:0}[hidden]{display:none!important}button.eye{flex:none;padding:2px 8px;margin:2px 0;font-size:.95rem;vertical-align:middle}
+</style>
 <title>मेरी कैश बुक</title>
 <style>
 /* layout: one phone column — total on top, cash | UPI split, entry form, ledger by day */
@@ -45,14 +46,14 @@ li button{flex:none;padding:5px 9px;font-size:.82rem}
     <div class="small" id="fpmsg" role="status"></div>
   </section>
   <section class="card">
-    <h2>कुल बैलेंस</h2><div class="total num" id="total">…</div>
+    <h2>कुल बैलेंस <button type="button" class="eye" data-k="total" aria-label="कुल की रकम छुपाएँ या दिखाएँ">👁️</button></h2><div class="total num" id="total">…</div>
     <div class="two" style="grid-template-columns:1fr 1fr;margin:8px 0"><div><h2>कुल आय</h2><b class="num in" id="allin">…</b></div><div><h2>कुल खर्च</h2><b class="num out" id="allout">…</b></div></div>
     <div class="small num">आज: <span class="in" id="tin">+₹0</span> · <span class="out" id="tout">−₹0</span></div>
   </section>
   <section class="two">
-    <div class="card"><h2>💵 कैश</h2><b class="num" id="cash">…</b><div class="small num" id="cashs"></div></div>
-    <div class="card"><h2>📱 UPI</h2><b class="num" id="upi">…</b><div class="small num" id="upis"></div></div>
-    <div class="card"><h2>🏦 बैंक</h2><b class="num" id="bank">…</b><div class="small num" id="banks"></div></div>
+    <div class="card"><h2>💵 कैश</h2><button type="button" class="eye" data-k="cash" aria-label="कैश की रकम छुपाएँ या दिखाएँ">👁️</button><b class="num" id="cash">…</b><div class="small num" id="cashs"></div></div>
+    <div class="card"><h2>📱 UPI</h2><button type="button" class="eye" data-k="upi" aria-label="UPI की रकम छुपाएँ या दिखाएँ">👁️</button><b class="num" id="upi">…</b><div class="small num" id="upis"></div></div>
+    <div class="card"><h2>🏦 बैंक</h2><button type="button" class="eye" data-k="bank" aria-label="बैंक की रकम छुपाएँ या दिखाएँ">👁️</button><b class="num" id="bank">…</b><div class="small num" id="banks"></div></div>
   </section>
   <form class="card" id="form">
     <h2 id="ftitle">नई एंट्री</h2>
@@ -105,6 +106,11 @@ function step(n){
   if(span==="year")d.setUTCFullYear(d.getUTCFullYear()+n,0,1);
   anchor=iso(d);armed=null;render();
 }
+let masked={};try{masked=JSON.parse(localStorage.getItem("cashbook-hide"))||{}}catch(_){}
+const IDS={total:["total","allin","allout","tin","tout"],cash:["cash","cashs"],upi:["upi","upis"],bank:["bank","banks"]};
+function mask(){
+  for(const b of document.querySelectorAll(".eye")){const k=b.dataset.k,h=!!masked[k];b.textContent=h?"🙈":"👁️";b.setAttribute("aria-pressed",h);if(h)for(const i of IDS[k])$(i).textContent=i==="tin"?"आए ••••":i==="tout"?"गए ••••":"••••"}
+}
 const nm={cash:"कैश",upi:"UPI",bank:"बैंक"};
 const ACC=["cash","upi","bank"];
 const dest=r=>r.to||(r.mode==="cash"?"upi":"cash");
@@ -135,6 +141,7 @@ function render(){
   $("cashs").textContent="आए "+rs(s.cash[0])+" · गए "+rs(s.cash[1]);
   $("upis").textContent="आए "+rs(s.upi[0])+" · गए "+rs(s.upi[1]);
   $("tin").textContent="आए +"+rs(ti);$("tout").textContent="गए −"+rs(tout);
+  mask();
   const P=period();$("plabel").textContent=P.label;
   const find=$("find").value.trim().toLowerCase();
   const shown=rows.filter(r=>find?(r.note.toLowerCase().includes(find)||String(r.amt/100).includes(find)):(r.date>=P.from&&r.date<=P.to)).filter(r=>filter==="all"||r.mode===filter||(r.type==="move"&&dest(r)===filter))
@@ -149,8 +156,8 @@ function render(){
   for(const r of shown){
     if(r.date!==day){
       day=r.date;
-      const bal=at[day];
-      const h=el("div",null,"day");h.append(el("span",day.split("-").reverse().join("-")),el("span","बाकी "+rs(bal),"num"));
+      const bal=at[day],secret=masked[filter==="all"?"total":filter];
+      const h=el("div",null,"day");h.append(el("span",day.split("-").reverse().join("-")),el("span","बाकी "+(secret?"••••":rs(bal)),"num"));
       ul=el("ul");box.append(h,ul);
     }
     const li=el("li"),d=el("div",null,"t");
@@ -196,6 +203,7 @@ $("pdf").onclick=()=>{
   R.append(t);window.print();
 };
 $("find").oninput=()=>{armed=null;render()};
+for(const b of document.querySelectorAll(".eye"))b.onclick=()=>{const k=b.dataset.k;masked[k]=!masked[k];try{localStorage.setItem("cashbook-hide",JSON.stringify(masked))}catch(_){}render()};
 $("cancel").onclick=()=>{reset();say("")};
 $("form").onsubmit=async e=>{
   e.preventDefault();
