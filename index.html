@@ -34,12 +34,15 @@ li button{flex:none;padding:5px 9px;font-size:.82rem}
 .day{display:flex;justify-content:space-between;gap:8px;margin:14px 0 4px;font-weight:600;font-size:.9rem}
 </style>
 <style>#lock{position:fixed;inset:0;z-index:20;background:#fff;display:flex;flex-direction:column;justify-content:center;gap:10px;padding:24px;text-align:center}#lock button{flex:none}#lock input{text-align:center}</style>
+<style>#report{display:none}@media print{body>*{display:none!important}body>#report{display:block!important;color:#000;font-size:12px;padding:0}#report table{width:100%;border-collapse:collapse}#report th,#report td{border:1px solid #999;padding:4px 6px;text-align:left;vertical-align:top}#report td.r,#report th.r{text-align:right;white-space:nowrap}#report tr{break-inside:avoid}}</style>
 </head>
 <body>
+<div id="report"></div>
 <main>
   <h1>मेरी कैश बुक</h1>
   <section class="card">
     <h2>कुल बैलेंस</h2><div class="total num" id="total">…</div>
+    <div class="two" style="grid-template-columns:1fr 1fr;margin:8px 0"><div><h2>कुल आय</h2><b class="num in" id="allin">…</b></div><div><h2>कुल खर्च</h2><b class="num out" id="allout">…</b></div></div>
     <div class="small num">आज: <span class="in" id="tin">+₹0</span> · <span class="out" id="tout">−₹0</span></div>
   </section>
   <section class="two">
@@ -60,7 +63,12 @@ li button{flex:none;padding:5px 9px;font-size:.82rem}
   </form>
   <section class="card">
     <div class="seg" id="filter"><button data-v="all">सब</button><button data-v="cash">कैश बुक</button><button data-v="upi">UPI बुक</button><button data-v="bank">बैंक बुक</button></div>
+    <div class="seg" id="span" style="margin-top:8px"><button type="button" data-v="day">दिन</button><button type="button" data-v="week">हफ़्ता</button><button type="button" data-v="month">महीना</button><button type="button" data-v="year">साल</button></div>
+    <div class="seg" style="margin-top:8px;align-items:center"><button type="button" id="prev" aria-label="पिछला" style="flex:none">◀</button><b id="plabel" class="num" style="flex:1;text-align:center"></b><button type="button" id="next" aria-label="अगला" style="flex:none">▶</button></div>
+    <div class="small num" id="psum" style="text-align:center;margin-top:6px"></div>
+    <input id="find" type="search" placeholder="🔍 खोजें: विवरण या रकम" aria-label="खोजें" style="margin-top:8px">
     <div id="list"></div>
+    <div class="seg" style="margin-top:8px"><button type="button" id="pdf">📄 PDF रिपोर्ट</button></div>
   </section>
   <section class="card"><h2>बैकअप</h2>
     <div class="seg"><button type="button" id="backup" disabled>बैकअप डाउनलोड</button><button type="button" id="restore" disabled>बैकअप वापस लाएँ</button></div>
@@ -70,13 +78,31 @@ li button{flex:none;padding:5px 9px;font-size:.82rem}
   <button type="button" id="pinbtn">PIN लॉक</button>
   <button type="button" id="fpbtn" hidden></button>
   <div class="small" id="fpmsg" role="status"></div>
-  <button id="csv" hidden>Excel के लिए डाउनलोड (CSV)</button>
+  
 </main>
 <script>
 const $=i=>document.getElementById(i);
 let rows=[],col=null,editing=null,type="out",mode="cash",filter="all",armed=null,ready=false,busy=false;
 const rs=p=>(p<0?"−":"")+"₹"+(Math.abs(p)/100).toLocaleString("en-IN",{maximumFractionDigits:2});
 const today=()=>{const d=new Date();return new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10)};
+let span="month",anchor=null;
+const iso=d=>d.toISOString().slice(0,10),dmy=s=>s.split("-").reverse().join("-");
+function period(){
+  const d=new Date((anchor||today())+"T00:00:00Z"),a=new Date(d),b=new Date(d);let label;
+  if(span==="week"){a.setUTCDate(d.getUTCDate()-(d.getUTCDay()+6)%7);b.setTime(a);b.setUTCDate(a.getUTCDate()+6)}
+  if(span==="month"){a.setUTCDate(1);b.setUTCMonth(d.getUTCMonth()+1,0);label=d.toLocaleDateString("hi-IN",{month:"long",year:"numeric",timeZone:"UTC"})}
+  if(span==="year"){a.setUTCMonth(0,1);b.setUTCMonth(11,31);label=String(d.getUTCFullYear())}
+  if(span==="day")label=dmy(iso(d));
+  return {from:iso(a),to:iso(b),label:label||dmy(iso(a))+" से "+dmy(iso(b))};
+}
+function step(n){
+  const d=new Date((anchor||today())+"T00:00:00Z");
+  if(span==="day")d.setUTCDate(d.getUTCDate()+n);
+  if(span==="week")d.setUTCDate(d.getUTCDate()+7*n);
+  if(span==="month")d.setUTCMonth(d.getUTCMonth()+n,1);
+  if(span==="year")d.setUTCFullYear(d.getUTCFullYear()+n,0,1);
+  anchor=iso(d);armed=null;render();
+}
 const nm={cash:"कैश",upi:"UPI",bank:"बैंक"};
 const ACC=["cash","upi","bank"];
 const dest=r=>r.to||(r.mode==="cash"?"upi":"cash");
@@ -92,7 +118,7 @@ function controls(){
   if(mode===to)to=ACC.find(a=>a!==mode);
   $("mode").replaceChildren(...[["cash","💵 कैश"],["upi","📱 UPI"],["bank","🏦 बैंक"]].map(([v,t])=>{const b=el("button",t);b.type="button";b.dataset.v=v;b.onclick=()=>{mode=v;controls()};return b}));
   for(const [id,val,pre] of [["from",mode,"से: "],["to",to,"में: "]]){$(id).replaceChildren(...ACC.map(a=>new Option(pre+nm[a],a)));$(id).value=val}
-  press("mode",mode);press("filter",filter);
+  press("mode",mode);press("filter",filter);press("span",span);
   $("ftitle").textContent=editing?"एंट्री बदलें":"नई एंट्री";$("cancel").hidden=!editing;
 }
 function el(t,x,c){const e=document.createElement(t);if(x!=null)e.textContent=x;if(c)e.className=c;return e}
@@ -103,19 +129,25 @@ function render(){
     c+=effect(r,"cash");u+=effect(r,"upi");k+=effect(r,"bank");
     if(r.type!=="move"){s[r.mode][r.type==="in"?0:1]+=r.amt;if(r.date===t){r.type==="in"?ti+=r.amt:tout+=r.amt}}
   }
-  $("total").textContent=rs(c+u+k);$("bank").textContent=rs(k);$("banks").textContent="आए "+rs(s.bank[0])+" · गए "+rs(s.bank[1]);$("cash").textContent=rs(c);$("upi").textContent=rs(u);
+  $("total").textContent=rs(c+u+k);$("allin").textContent=rs(ACC.reduce((n,a)=>n+s[a][0],0));$("allout").textContent=rs(ACC.reduce((n,a)=>n+s[a][1],0));$("bank").textContent=rs(k);$("banks").textContent="आए "+rs(s.bank[0])+" · गए "+rs(s.bank[1]);$("cash").textContent=rs(c);$("upi").textContent=rs(u);
   $("cashs").textContent="आए "+rs(s.cash[0])+" · गए "+rs(s.cash[1]);
   $("upis").textContent="आए "+rs(s.upi[0])+" · गए "+rs(s.upi[1]);
   $("tin").textContent="आए +"+rs(ti);$("tout").textContent="गए −"+rs(tout);
-  const shown=rows.filter(r=>filter==="all"||r.mode===filter||(r.type==="move"&&dest(r)===filter))
+  const P=period();$("plabel").textContent=P.label;
+  const find=$("find").value.trim().toLowerCase();
+  const shown=rows.filter(r=>find?(r.note.toLowerCase().includes(find)||String(r.amt/100).includes(find)):(r.date>=P.from&&r.date<=P.to)).filter(r=>filter==="all"||r.mode===filter||(r.type==="move"&&dest(r)===filter))
     .sort((a,b)=>b.date.localeCompare(a.date)||b.at-a.at);
   const box=$("list");box.replaceChildren();
+  let pin=0,pout=0;for(const r of shown)if(r.type!=="move")r.type==="in"?pin+=r.amt:pout+=r.amt;
+  $("psum").textContent=(find?"सभी तारीखों में "+shown.length+" नतीजे · आए ":"इस अवधि में आए ")+rs(pin)+" · गए "+rs(pout);
+  if(!shown.length&&rows.length){box.append(el("p",find?"कुछ नहीं मिला।":"इस अवधि में कोई एंट्री नहीं।","small"));return}
   if(!shown.length){box.append(el("p","अभी कोई एंट्री नहीं। शुरू करने के लिए अपना मौजूदा कैश और UPI बैलेंस \"पैसे आए\" में लिखें।","small"));return}
-  let day,ul;
+  let day,ul;const at={};let run=0;
+  for(const x of [...rows].sort((a,b)=>a.date.localeCompare(b.date))){run+=filter==="all"?ACC.reduce((n,a)=>n+effect(x,a),0):effect(x,filter);at[x.date]=run}
   for(const r of shown){
     if(r.date!==day){
       day=r.date;
-      let bal=0;for(const x of rows)if(x.date<=day)bal+=filter==="all"?ACC.reduce((n,a)=>n+effect(x,a),0):effect(x,filter);
+      const bal=at[day];
       const h=el("div",null,"day");h.append(el("span",day.split("-").reverse().join("-")),el("span","बाकी "+rs(bal),"num"));
       ul=el("ul");box.append(h,ul);
     }
@@ -141,6 +173,27 @@ $("type").onclick=e=>{const v=e.target.dataset.v;if(v){type=v;controls()}};
 $("filter").onclick=e=>{const v=e.target.dataset.v;if(v){filter=v;armed=null;controls();render()}};
 $("from").onchange=e=>{const old=mode;mode=e.target.value;if(mode===to)to=old;controls()};
 $("to").onchange=e=>{const old=to;to=e.target.value;if(mode===to)mode=old;controls()};
+$("span").onclick=e=>{const v=e.target.dataset.v;if(v){span=v;anchor=null;armed=null;controls();render()}};
+$("prev").onclick=()=>step(-1);$("next").onclick=()=>step(1);
+$("pdf").onclick=()=>{
+  const P=period(),find=$("find").value.trim().toLowerCase(),R=$("report");
+  const inAcc=r=>filter==="all"||r.mode===filter||(r.type==="move"&&dest(r)===filter);
+  const list=rows.filter(inAcc).filter(r=>find?(r.note.toLowerCase().includes(find)||String(r.amt/100).includes(find)):(r.date>=P.from&&r.date<=P.to)).sort((a,b)=>a.date.localeCompare(b.date)||a.at-b.at);
+  const bal=ok=>rows.filter(ok).reduce((n,r)=>n+(filter==="all"?ACC.reduce((m,a)=>m+effect(r,a),0):effect(r,filter)),0);
+  let i=0,o=0;const t=el("table");
+  const line=(cells,tag="td")=>{const tr=el("tr");cells.forEach((c,n)=>tr.append(el(tag,c,n>2?"r":null)));t.append(tr)};
+  line(["तारीख","विवरण","खाता","आए","गए"],"th");
+  for(const r of list){
+    const move=r.type==="move",v=move?(filter==="all"?0:effect(r,filter)):r.type==="in"?r.amt:-r.amt;
+    if(!move)v>0?i+=v:o-=v;
+    line([dmy(r.date),r.note||(move?"ट्रांसफर":""),move?nm[r.mode]+" → "+nm[dest(r)]+(filter==="all"?" ("+rs(r.amt)+")":""):nm[r.mode],v>0?rs(v):"",v<0?rs(-v):""]);
+  }
+  line(["","कुल (ट्रांसफर छोड़कर)","",rs(i),rs(o)],"th");
+  R.replaceChildren(el("h2","मेरी कैश बुक — "+(filter==="all"?"सभी खाते":nm[filter])),el("p",find?"खोज: "+find:"अवधि: "+P.label));
+  if(!find)R.append(el("p","शुरू का बाकी: "+rs(bal(r=>r.date<P.from))+" · आख़िर का बाकी: "+rs(bal(r=>r.date<=P.to))));
+  R.append(t);window.print();
+};
+$("find").oninput=()=>{armed=null;render()};
 $("cancel").onclick=()=>{reset();say("")};
 $("form").onsubmit=async e=>{
   e.preventDefault();
@@ -151,7 +204,7 @@ $("form").onsubmit=async e=>{
   busy=true;$("save").disabled=true;say("सेव हो रहा है…");
   try{
     await col.doc(id).set({type,mode,...(type==="move"&&{to}),amt,note:$("note").value.trim(),date:$("date").value||today(),at:editing?editing.at:Date.now()});
-    reset();say("सेव हो गया ✓");
+    anchor=$("date").value||today();reset();render();say("सेव हो गया ✓");
   }catch(_){say("सेव नहीं हुआ, दोबारा कोशिश करें")}
   busy=false;$("save").disabled=false;
 };
@@ -180,11 +233,6 @@ $("file").onchange=async e=>{
     bsay(list.length+" एंट्री वापस आ गईं ✓");
   }catch(_){bsay("यह बैकअप फ़ाइल पूरी तरह वापस नहीं आ पाई")}
 };
-$("csv").onclick=async()=>{
-  const q=v=>'"'+String(v).replace(/^[=+\-@]/,"'$&").replace(/"/g,'""')+'"';
-  const out=[["तारीख","प्रकार","माध्यम","रकम","विवरण"],...[...rows].sort((a,b)=>a.date.localeCompare(b.date)||a.at-b.at).map(r=>[r.date,{in:"आए",out:"गए",move:"ट्रांसफर"}[r.type],r.type==="move"?nm[r.mode]+" → "+nm[dest(r)]:nm[r.mode],r.amt/100,r.note])];
-  try{await download("cash-book.csv","\ufeff"+out.map(l=>l.map(q).join(",")).join("\n"),"text/csv")}catch(_){bsay("डाउनलोड नहीं हुआ")}
-};
 (async()=>{
   const fail=()=>say("यहाँ सेव नहीं हो सकता। पेज दोबारा खोलें।");
   try{
@@ -196,7 +244,7 @@ $("csv").onclick=async()=>{
     }else{col=localStore();navigator.storage?.persist?.()}
     col.onSnapshot(s=>{
       rows=s.docs.map(d=>({...d.data(),id:d.id}));
-      if(!ready){ready=true;for(const i of ["save","backup","restore"])$(i).disabled=false;$("csv").hidden=!!window.claude&&!dl;if(window.claude&&!dl)$("backup").disabled=true;say("")}
+      if(!ready){ready=true;for(const i of ["save","backup","restore"])$(i).disabled=false;if(window.claude&&!dl)$("backup").disabled=true;say("")}
       render();
     },()=>say("हिसाब लोड नहीं हुआ, पेज दोबारा खोलें।"));
   }catch(_){fail()}
