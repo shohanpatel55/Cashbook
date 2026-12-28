@@ -36,14 +36,29 @@ li button{flex:none;padding:5px 9px;font-size:.82rem}
 </style>
 <style>#lock{position:fixed;inset:0;z-index:20;background:#fff;display:flex;flex-direction:column;justify-content:center;gap:10px;padding:24px;text-align:center}#lock button{flex:none}#lock input{text-align:center}</style>
 <style>#report{display:none}@media print{body>*{display:none!important}body>#report{display:block!important;color:#000;font-size:12px;padding:0}#report table{width:100%;border-collapse:collapse}#report th,#report td{border:1px solid #999;padding:4px 6px;text-align:left;vertical-align:top}#report td.r,#report th.r{text-align:right;white-space:nowrap}#report tr{break-inside:avoid}}</style>
+<style>
+:root{--bg:#f3f0ff;--line:#e2dcf7;--accent:#5b3fd6}
+h1{color:#5b3fd6}
+section.card:has(#pinbtn){background:#fff4d6;border-color:#f3d27a}
+section.card:has(#total){background:linear-gradient(135deg,#5b3fd6,#c0338f);border:0;color:#fff}
+section.card:has(#total) :is(h2,.small,.total,.in,.out){color:#fff}
+section.card:has(#total) .two>div{background:#fff;border-radius:10px;padding:8px}
+section.card:has(#total) .two h2{color:#5d5870}
+section.card:has(#total) .two .in{color:#17733d}section.card:has(#total) .two .out{color:#b3362c}
+section.two .card:nth-child(1){background:#e3f7e8;border-color:#8fd3a3}
+section.two .card:nth-child(2){background:#fde8f3;border-color:#f0a6ce}
+section.two .card:nth-child(3){background:#e2f0ff;border-color:#98c5f5}
+#type [data-v=in][aria-pressed=true]{background:#17733d;border-color:#17733d}
+#type [data-v=out][aria-pressed=true]{background:#c23b30;border-color:#c23b30}
+#type [data-v=move][aria-pressed=true]{background:#1f6fc4;border-color:#1f6fc4}
+</style>
 </head>
 <body>
 <div id="report"></div>
 <main>
   <h1>मेरी कैश बुक</h1>
   <section class="card"><h2>🔒 ऐप लॉक</h2>
-    <div class="seg"><button type="button" id="pinbtn">PIN लॉक लगाएँ</button><button type="button" id="fpbtn">👆 फिंगरप्रिंट लॉक लगाएँ</button></div>
-    <div class="small" id="fpmsg" role="status"></div>
+    <div class="seg"><button type="button" id="pinbtn">PIN लॉक लगाएँ</button></div>
   </section>
   <section class="card">
     <h2>कुल बैलेंस <button type="button" class="eye" data-k="total" aria-label="कुल की रकम छुपाएँ या दिखाएँ">👁️</button></h2><div class="total num" id="total">…</div>
@@ -265,39 +280,19 @@ $("file").onchange=async e=>{
   <b id="ltitle"></b>
   <input id="pin" type="password" inputmode="numeric" maxlength="4" autocomplete="off" aria-label="4 अंकों का PIN" placeholder="4 अंकों का PIN">
   <button class="primary">ठीक है</button>
-  <button type="button" class="primary" id="finger">👆 फिंगरप्रिंट से खोलें</button>
   <button type="button" id="lback">वापस</button>
   <button type="button" id="forgot">PIN भूल गए?</button>
   <div class="small" id="lmsg" role="status"></div>
 </form>
 <script>
 (()=>{
-  const K="cashbook-pin",F="cashbook-finger",rand=()=>crypto.getRandomValues(new Uint8Array(32)),q=i=>document.getElementById(i),main=document.querySelector("main");
+  localStorage.removeItem("cashbook-finger");
+  const K="cashbook-pin",q=i=>document.getElementById(i),main=document.querySelector("main");
   let step,first,sure=false,left=0;
   const hash=async s=>[...new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode("cashbook:"+s)))].map(b=>b.toString(16).padStart(2,"0")).join("");
-  const show=(s,title)=>{step=s;sure=false;q("ltitle").textContent=title;q("pin").value="";q("lmsg").textContent="";q("lback").hidden=s==="open";q("forgot").hidden=s==="new"||s==="again";q("finger").hidden=!(s==="open"&&localStorage.getItem(F));q("lock").hidden=false;main.hidden=true;q("pin").focus()};
+  const show=(s,title)=>{step=s;sure=false;q("ltitle").textContent=title;q("pin").value="";q("lmsg").textContent="";q("lback").hidden=s==="open";q("forgot").hidden=s==="new"||s==="again";q("lock").hidden=false;main.hidden=true;q("pin").focus()};
   const hide=()=>{q("lock").hidden=true;main.hidden=false};
-  let can=false;
-  const label=()=>{const on=localStorage.getItem(K);q("pinbtn").textContent=on?"PIN लॉक हटाएँ":"PIN लॉक लगाएँ";q("fpbtn").textContent=localStorage.getItem(F)?"फिंगरप्रिंट लॉक हटाएँ":"👆 फिंगरप्रिंट लॉक लगाएँ"};
-  window.PublicKeyCredential?.isUserVerifyingPlatformAuthenticatorAvailable().then(v=>{can=v;label()});
-  q("fpbtn").onclick=async()=>{
-    q("fpmsg").textContent="";
-    if(!localStorage.getItem(K))return q("fpmsg").textContent="पहले PIN लॉक लगाएँ, फिर यह बटन दबाएँ।";
-    if(!can)return q("fpmsg").textContent="इस फ़ोन या ब्राउज़र में फिंगरप्रिंट नहीं मिल रहा।";
-    if(localStorage.getItem(F)){localStorage.removeItem(F);return label()}
-    try{
-      const c=await navigator.credentials.create({publicKey:{challenge:rand(),rp:{name:"मेरी कैश बुक"},user:{id:rand(),name:"cashbook",displayName:"मेरी कैश बुक"},pubKeyCredParams:[{type:"public-key",alg:-7},{type:"public-key",alg:-257}],authenticatorSelection:{authenticatorAttachment:"platform",userVerification:"required"},timeout:60000}});
-      localStorage.setItem(F,btoa(String.fromCharCode(...new Uint8Array(c.rawId))));
-      q("fpmsg").textContent="फिंगरप्रिंट लॉक लग गया ✓";label();
-    }catch(_){q("fpmsg").textContent="फिंगरप्रिंट नहीं लग पाया। PIN लॉक चालू है।"}
-  };
-  q("finger").onclick=async()=>{
-    try{
-      const id=Uint8Array.from(atob(localStorage.getItem(F)),c=>c.charCodeAt(0));
-      await navigator.credentials.get({publicKey:{challenge:rand(),allowCredentials:[{type:"public-key",id}],userVerification:"required",timeout:60000}});
-      hide();
-    }catch(_){q("lmsg").textContent="फिंगरप्रिंट से नहीं खुला, PIN डालें"}
-  };
+  const label=()=>q("pinbtn").textContent=localStorage.getItem(K)?"PIN लॉक हटाएँ":"PIN लॉक लगाएँ";
   q("pinbtn").onclick=()=>localStorage.getItem(K)?show("off","हटाने के लिए PIN डालें"):show("new","नया PIN बनाएँ");
   q("lback").onclick=hide;
   q("lock").onsubmit=async e=>{
@@ -305,12 +300,12 @@ $("file").onchange=async e=>{
     if(!/^\d{4}$/.test(v))return q("lmsg").textContent="4 अंक लिखें";
     if(step==="new"){first=v;return show("again","PIN दोबारा डालें")}
     if(step==="again"){if(v!==first){show("new","नया PIN बनाएँ");return q("lmsg").textContent="दोनों PIN अलग थे"}localStorage.setItem(K,await hash(v))}
-    else{if(await hash(v)!==localStorage.getItem(K)){q("pin").value="";return q("lmsg").textContent="गलत PIN"}if(step==="off"){localStorage.removeItem(K);localStorage.removeItem(F)}}
+    else{if(await hash(v)!==localStorage.getItem(K)){q("pin").value="";return q("lmsg").textContent="गलत PIN"}if(step==="off"){localStorage.removeItem(K)}}
     hide();label();
   };
   q("forgot").onclick=()=>{
     if(!sure){sure=true;return q("lmsg").textContent="पूरा हिसाब और PIN मिट जाएगा। बाद में बैकअप से वापस ला सकते हैं। पक्का हो तो 'PIN भूल गए?' फिर दबाएँ।"}
-    localStorage.removeItem(K);localStorage.removeItem(F);localStorage.removeItem("cashbook-v1");location.reload();
+    localStorage.removeItem(K);localStorage.removeItem("cashbook-v1");location.reload();
   };
   document.addEventListener("visibilitychange",()=>{
     if(document.hidden)left=Date.now();
