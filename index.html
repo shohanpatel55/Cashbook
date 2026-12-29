@@ -52,6 +52,7 @@ section.two .card:nth-child(3){background:#e2f0ff;border-color:#98c5f5}
 #type [data-v=out][aria-pressed=true]{background:#c23b30;border-color:#c23b30}
 #type [data-v=move][aria-pressed=true]{background:#1f6fc4;border-color:#1f6fc4}
 </style>
+<style>.two>.card{cursor:pointer}.two>.card.sel{outline:3px solid var(--accent)}</style>
 </head>
 <body>
 <div id="report"></div>
@@ -61,10 +62,11 @@ section.two .card:nth-child(3){background:#e2f0ff;border-color:#98c5f5}
     <div class="seg"><button type="button" id="pinbtn">PIN लॉक लगाएँ</button></div>
   </section>
   <section class="card">
-    <h2>कुल बैलेंस <button type="button" class="eye" data-k="total" aria-label="कुल की रकम छुपाएँ या दिखाएँ">👁️</button></h2><div class="total num" id="total">…</div>
+    <h2><span id="vname">कुल बैलेंस</span> <button type="button" class="eye" data-k="total" aria-label="कुल की रकम छुपाएँ या दिखाएँ">👁️</button></h2><div class="total num" id="total">…</div>
     <div class="two" style="grid-template-columns:1fr 1fr;margin:8px 0"><div><h2>कुल आय</h2><b class="num in" id="allin">…</b></div><div><h2>कुल खर्च</h2><b class="num out" id="allout">…</b></div></div>
     <div class="small num">आज: <span class="in" id="tin">+₹0</span> · <span class="out" id="tout">−₹0</span></div>
   </section>
+  <div class="small">किसी खाते का अलग हिसाब देखने के लिए उस पर टैप करें</div>
   <section class="two">
     <div class="card"><h2>💵 कैश</h2><button type="button" class="eye" data-k="cash" aria-label="कैश की रकम छुपाएँ या दिखाएँ">👁️</button><b class="num" id="cash">…</b><div class="small num" id="cashs"></div></div>
     <div class="card"><h2>📱 UPI</h2><button type="button" class="eye" data-k="upi" aria-label="UPI की रकम छुपाएँ या दिखाएँ">👁️</button><b class="num" id="upi">…</b><div class="small num" id="upis"></div></div>
@@ -156,7 +158,16 @@ function render(){
   $("cashs").textContent="आए "+rs(s.cash[0])+" · गए "+rs(s.cash[1]);
   $("upis").textContent="आए "+rs(s.upi[0])+" · गए "+rs(s.upi[1]);
   $("tin").textContent="आए +"+rs(ti);$("tout").textContent="गए −"+rs(tout);
+  const one=filter!=="all";
+  $("vname").textContent=one?nm[filter]+" बैलेंस":"कुल बैलेंस";
+  for(const a of ACC)$(a).closest(".card").classList.toggle("sel",filter===a);
+  if(one){
+    let di=0,dn=0;for(const r of rows)if(r.date===t&&r.type!=="move"&&r.mode===filter)r.type==="in"?di+=r.amt:dn+=r.amt;
+    $("total").textContent=rs({cash:c,upi:u,bank:k}[filter]);$("allin").textContent=rs(s[filter][0]);$("allout").textContent=rs(s[filter][1]);
+    $("tin").textContent="आए +"+rs(di);$("tout").textContent="गए −"+rs(dn);
+  }
   mask();
+  if(one&&masked[filter])for(const i of IDS.total)$(i).textContent=i==="tin"?"आए ••••":i==="tout"?"गए ••••":"••••";
   const P=period();$("plabel").textContent=P.label;
   const find=$("find").value.trim().toLowerCase();
   const shown=rows.filter(r=>find?(r.note.toLowerCase().includes(find)||String(r.amt/100).includes(find)):(r.date>=P.from&&r.date<=P.to)).filter(r=>filter==="all"||r.mode===filter||(r.type==="move"&&dest(r)===filter))
@@ -219,6 +230,7 @@ $("pdf").onclick=()=>{
 };
 $("find").oninput=()=>{armed=null;render()};
 for(const b of document.querySelectorAll(".eye"))b.onclick=()=>{const k=b.dataset.k;masked[k]=!masked[k];try{localStorage.setItem("cashbook-hide",JSON.stringify(masked))}catch(_){}render()};
+for(const a of ACC)$(a).closest(".card").onclick=e=>{if(e.target.closest(".eye"))return;filter=filter===a?"all":a;armed=null;controls();render()};
 $("cancel").onclick=()=>{reset();say("")};
 $("form").onsubmit=async e=>{
   e.preventDefault();
