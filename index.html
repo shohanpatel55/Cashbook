@@ -137,7 +137,9 @@ function effect(r,m){ // paise change of entry r in account m
   return r.mode===m?(r.type==="in"?r.amt:-r.amt):0;
 }
 function press(id,v){for(const b of $(id).children)b.setAttribute("aria-pressed",b.dataset.v===v)}
+try{const v=localStorage.getItem("cashbook-view");if(["cash","upi","bank"].includes(v))filter=v}catch(_){}
 function controls(){
+  try{localStorage.setItem("cashbook-view",filter)}catch(_){}
   press("type",type);
   const move=type==="move";$("mode").hidden=move;$("movebox").hidden=!move;
   if(mode===to)to=ACC.find(a=>a!==mode);
